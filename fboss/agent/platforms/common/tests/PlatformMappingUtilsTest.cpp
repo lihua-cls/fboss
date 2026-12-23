@@ -218,3 +218,58 @@ TEST(
           PlatformType::PLATFORM_FAKE_WEDGE, cfg::PlatformConfig()),
       FbossError);
 }
+
+TEST(TestPlatformMappingUtils, loadAsicLessPlatformDescriptorValidation) {
+  auto tmpDir = folly::test::TemporaryDirectory();
+  auto validPath =
+      (fs::path(tmpDir.path().string()) / "valid_asic_less.json").string();
+  const std::string validJson = R"({
+    "platformType": )" +
+      folly::to<std::string>(static_cast<int>(
+          PlatformType::PLATFORM_M0000CLSL)) +
+      R"(,
+    "productNamePrefixes": ["M0000CLSL"],
+    "modeNames": ["m0000clsl"],
+    "numSwitchAsics": 0
+  })";
+  ASSERT_TRUE(folly::writeFile(validJson, validPath.c_str()));
+  auto descriptor =
+      PlatformDescriptorRegistry::loadPlatformDescriptorFromFile(validPath);
+  EXPECT_EQ(PlatformType::PLATFORM_M0000CLSL, *descriptor.platformType());
+  EXPECT_EQ(0, *descriptor.numSwitchAsics());
+
+  auto missingAsicPath =
+      (fs::path(tmpDir.path().string()) / "missing_asic.json").string();
+  const std::string missingAsicJson = R"({
+    "platformType": )" +
+      folly::to<std::string>(static_cast<int>(
+          PlatformType::PLATFORM_M0000CLSL)) +
+      R"(,
+    "productNamePrefixes": ["M0000CLSL"],
+    "modeNames": ["m0000clsl"],
+    "numSwitchAsics": 1
+  })";
+  ASSERT_TRUE(folly::writeFile(missingAsicJson, missingAsicPath.c_str()));
+  EXPECT_THROW(
+      PlatformDescriptorRegistry::loadPlatformDescriptorFromFile(
+          missingAsicPath),
+      FbossError);
+
+  auto unexpectedAsicPath =
+      (fs::path(tmpDir.path().string()) / "unexpected_asic.json").string();
+  const std::string unexpectedAsicJson = R"({
+    "platformType": )" +
+      folly::to<std::string>(static_cast<int>(
+          PlatformType::PLATFORM_M0000CLSL)) +
+      R"(,
+    "productNamePrefixes": ["M0000CLSL"],
+    "modeNames": ["m0000clsl"],
+    "asicType": 1,
+    "numSwitchAsics": 0
+  })";
+  ASSERT_TRUE(folly::writeFile(unexpectedAsicJson, unexpectedAsicPath.c_str()));
+  EXPECT_THROW(
+      PlatformDescriptorRegistry::loadPlatformDescriptorFromFile(
+          unexpectedAsicPath),
+      FbossError);
+}

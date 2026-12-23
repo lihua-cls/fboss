@@ -430,14 +430,17 @@ def read_platform_descriptor(directory: Dict[str, str], prefix: str) -> Dict[str
         # pyrefly: ignore [missing-attribute]
         mode_names = split_csv_list(row[Column.MODE_NAMES])
         # pyrefly: ignore [missing-attribute]
-        asic_type = AsicType[row[Column.ASIC_TYPE]]
-        descriptor = {
+        raw_asic_type = (
+            row[Column.ASIC_TYPE].strip() if Column.ASIC_TYPE < len(row) else ""
+        )
+        descriptor: Dict[str, Any] = {
             "systemVendor": system_vendor,
             "platformType": int(platform_type),
             "productNamePrefixes": product_name_prefixes,
             "modeNames": mode_names,
-            "asicType": int(asic_type),
         }
+        if raw_asic_type:
+            descriptor["asicType"] = int(AsicType[raw_asic_type])
         if VARIANT_ATTRIBUTES_COLUMN < len(row) and row[VARIANT_ATTRIBUTES_COLUMN]:
             descriptor["variantAttributes"] = parse_bool_map(
                 row[VARIANT_ATTRIBUTES_COLUMN]

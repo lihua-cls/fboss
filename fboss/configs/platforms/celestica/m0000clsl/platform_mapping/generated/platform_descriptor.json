@@ -1,11 +1,10 @@
 {
-  "platformType": 61,
+  "platformType": 63,
   "productNamePrefixes": [
     "M0000CLSL"
   ],
   "modeNames": [
     "m0000clsl"
   ],
-  "asicType": 1,
-  "numSwitchAsics": 7
+  "numSwitchAsics": 0
 }

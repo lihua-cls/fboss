@@ -822,6 +822,89 @@ class TestPlatformMappingGeneration(unittest.TestCase):
 
         self.assertNotIn("variantAttributes", descriptor)
 
+    def test_read_platform_descriptor_without_asic_type(self) -> None:
+        descriptor = read_platform_descriptor(
+            {
+                "test_platform_descriptor.csv": "\n".join(
+                    [
+                        "System_Vendor,Platform_Type,Product_Name_Prefixes,Mode_Names,Asic_Type",
+                        "celestica,PLATFORM_M0000CLSL,M0000CLSL,m0000clsl,",
+                    ]
+                )
+            },
+            "test",
+        )
+
+        self.assertNotIn("asicType", descriptor)
+
+    def test_generated_descriptor_asic_less_and_mismatch_validation(self) -> None:
+        asic_vendor_data = self._get_test_vendor_data("test_data")
+        asic_vendor_data["test"].data["test_platform_descriptor.csv"] = "\n".join(
+            [
+                "System_Vendor,Platform_Type,Product_Name_Prefixes,Mode_Names,Asic_Type",
+                "celestica,PLATFORM_M0000CLSL,M0000CLSL,m0000clsl,",
+            ]
+        )
+        with tempfile.TemporaryDirectory() as output_dir:
+            with self.assertRaisesRegex(ValueError, "omits Asic_Type"):
+                generate_platform_mappings_from_vendor_data(
+                    asic_vendor_data, output_dir, "test", is_multi_npu=False
+                )
+
+        input_dir = (
+            "fboss/configs/platforms/generic/example_backplane_cpo/platform_mapping"
+        )
+        asic_less_data: PlatformMappingInputs = {
+            "example_backplane_cpo": PlatformMappingInput(
+                "example_backplane_cpo",
+                input_dir,
+                "generic",
+                read_vendor_data(input_dir),
+            )
+        }
+        asic_less_data["example_backplane_cpo"].data[
+            "example_backplane_cpo_platform_descriptor.csv"
+        ] = "\n".join(
+            [
+                "System_Vendor,Platform_Type,Product_Name_Prefixes,Mode_Names,Asic_Type",
+                "celestica,PLATFORM_M0000CLSL,M0000CLSL,m0000clsl,",
+            ]
+        )
+        with tempfile.TemporaryDirectory() as output_dir:
+            generate_platform_mappings_from_vendor_data(
+                asic_less_data,
+                output_dir,
+                "example_backplane_cpo",
+                is_multi_npu=False,
+            )
+            with open(
+                Path(output_dir)
+                / "celestica"
+                / "example_backplane_cpo"
+                / "platform_descriptor.json"
+            ) as descriptor_file:
+                descriptor = json.load(descriptor_file)
+
+        self.assertEqual(0, descriptor["numSwitchAsics"])
+        self.assertNotIn("asicType", descriptor)
+
+        asic_less_data["example_backplane_cpo"].data[
+            "example_backplane_cpo_platform_descriptor.csv"
+        ] = "\n".join(
+            [
+                "System_Vendor,Platform_Type,Product_Name_Prefixes,Mode_Names,Asic_Type",
+                "celestica,PLATFORM_M0000CLSL,M0000CLSL,m0000clsl,ASIC_TYPE_FAKE",
+            ]
+        )
+        with tempfile.TemporaryDirectory() as output_dir:
+            with self.assertRaisesRegex(ValueError, "does not define a switch ASIC"):
+                generate_platform_mappings_from_vendor_data(
+                    asic_less_data,
+                    output_dir,
+                    "example_backplane_cpo",
+                    is_multi_npu=False,
+                )
+
 
 class BackplaneCpoPlatformMappingTest(unittest.TestCase):
     def _get_inputs(self) -> PlatformMappingInputs:
@@ -950,6 +1033,49 @@ class BackplaneCpoPlatformMappingTest(unittest.TestCase):
         data[name] = data[name].replace(",BACKPLANE,TRANSCEIVER,", ",NPU,TRANSCEIVER,")
         with self.assertRaisesRegex(Exception, "Can't find speed setting"):
             PlatformMappingV2(inputs, "example_backplane_cpo")
+
+    def test_transceiver_si_settings_applied_to_transceiver_pins(self) -> None:
+        inputs = self._get_inputs()
+        data = inputs["example_backplane_cpo"].data
+        name = "example_backplane_cpo_si_settings.csv"
+        header = data[name].splitlines()[0]
+        data[name] = "\n".join(
+            [
+                header,
+                "1,1,TRANSCEIVER,0,BANKED_CMIS_INTEGRATED_SYSTEM,0,100000,BACKPLANE,,,,,,,0,0,-40,128,0,0,0,,,",
+            ]
+        )
+        ports = PlatformMappingV2(
+            inputs, "example_backplane_cpo"
+        ).get_platform_port_map()
+        pins_port1 = ports[1].supportedProfiles[
+            PortProfileID.PROFILE_100G_1_PAM4_RS544_OPTICAL
+        ].pins
+        self.assertEqual([], list(pins_port1.iphy))
+        self.assertEqual(
+            [
+                PinConfig(
+                    id=PinID(
+                        chip="TRANSCEIVER-BANKED_CMIS_INTEGRATED-slot1/chip1/core0",
+                        lane=0,
+                    ),
+                    tx=TxSettings(
+                        pre=-40,
+                        pre2=0,
+                        main=128,
+                        post=0,
+                        post2=0,
+                        post3=0,
+                        pre3=0,
+                    ),
+                )
+            ],
+            pins_port1.transceiver,
+        )
+        pins_port2 = ports[2].supportedProfiles[
+            PortProfileID.PROFILE_100G_1_PAM4_RS544_OPTICAL
+        ].pins
+        self.assertIsNone((pins_port2.transceiver or [])[0].tx)
 
 
 class BackplaneRetimerCpoPlatformMappingTest(unittest.TestCase):
@@ -1479,6 +1605,11 @@ def run_tests() -> None:
         (
             loader.loadTestsFromTestCase(TestPlatformMappingInputDiscovery),
             loader.loadTestsFromTestCase(TestPlatformMappingGeneration),
+            loader.loadTestsFromTestCase(BackplaneCpoPlatformMappingTest),
+            loader.loadTestsFromTestCase(BackplaneRetimerCpoPlatformMappingTest),
+            loader.loadTestsFromTestCase(MidPathTerminalChipTest),
+            loader.loadTestsFromTestCase(BackplaneCoreTest),
+            loader.loadTestsFromTestCase(FiberCageTest),
             loader.loadTestsFromTestCase(StaticMappingPerChipTest),
         )
     )

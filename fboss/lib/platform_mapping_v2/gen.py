@@ -88,6 +88,7 @@ OSS_MULTI_NPU_SUPPORTED_PLATFORMS: dict[bool, list[str]] = {
         "m4061nhp",
         "m4340nhp",
         "m4061clscl",
+        "m0000clsl",
         "m5120csc",
         "m6060actl",
         "wedge800bnhp",
@@ -428,12 +429,19 @@ def generate_platform_descriptor(
         )
     if platform_descriptor_data is None:
         return
-    if num_switch_asics < 1:
+
+    _, platform_descriptor = platform_descriptor_data
+    has_asic_type = "asicType" in platform_descriptor
+    if has_asic_type and num_switch_asics < 1:
         raise ValueError(
             f"Static mapping for {platform_name} does not define a switch ASIC"
         )
+    if not has_asic_type and num_switch_asics > 0:
+        raise ValueError(
+            f"Platform descriptor for {platform_name} omits Asic_Type, "
+            f"expected 0 switch ASICs in static mapping, got {num_switch_asics}"
+        )
 
-    _, platform_descriptor = platform_descriptor_data
     platform_descriptor = dict(platform_descriptor)
     platform_descriptor["numSwitchAsics"] = num_switch_asics
     descriptor_json = _format_json(platform_descriptor)

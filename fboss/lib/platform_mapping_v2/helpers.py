@@ -682,7 +682,7 @@ def _create_override_from_si_setting(
 
     port_pin_config = PortPinConfig(
         iphy=[pin_conf] if is_npu(chip_type) else None,
-        transceiver=None,
+        transceiver=[pin_conf] if is_transceiver(chip_type) else None,
         xphySys=[pin_conf] if is_xphy(chip_type) else None,
         xphyLine=None,
     )
@@ -878,7 +878,16 @@ def get_pin_data_from_connections(
             if is_terminal_chip(connection.chip.chip_type):
                 if has_transceiver and is_backplane(connection.chip.chip_type):
                     continue
-                port_pin_config_tcvr.append(get_pin_config(connection_end=connection))
+                if is_transceiver(connection.chip.chip_type):
+                    tcvr_pins, overrides, _, _ = _process_connection_with_si_settings(
+                        connection, si_settings, profile, lane_speed, port_id
+                    )
+                    port_pin_config_tcvr.extend(tcvr_pins)
+                    port_pin_config_overrides.extend(overrides)
+                else:
+                    port_pin_config_tcvr.append(
+                        get_pin_config(connection_end=connection)
+                    )
                 if integrated_tcvr_mapping is not None and is_transceiver(
                     connection.chip.chip_type
                 ):

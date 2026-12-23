@@ -105,9 +105,21 @@ void validatePlatformDescriptor(
           descriptor.modeNames())) {
     throw FbossError("Platform descriptor ", path, " is missing modeNames");
   }
-  if (!apache::thrift::is_non_optional_field_set_manually_or_by_serializer(
-          descriptor.asicType())) {
+  if (*descriptor.numSwitchAsics() < 0) {
+    throw FbossError(
+        "Platform descriptor ", path, " has negative numSwitchAsics");
+  }
+  const bool hasAsicType =
+      apache::thrift::is_non_optional_field_set_manually_or_by_serializer(
+          descriptor.asicType());
+  if ((*descriptor.numSwitchAsics() > 0) && !hasAsicType) {
     throw FbossError("Platform descriptor ", path, " is missing asicType");
+  }
+  if ((*descriptor.numSwitchAsics() == 0) && hasAsicType) {
+    throw FbossError(
+        "Platform descriptor ",
+        path,
+        " has numSwitchAsics == 0 but specifies asicType");
   }
 }
 
